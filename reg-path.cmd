@@ -64,6 +64,7 @@ if /i "%ACTION%"=="rm" (
     "  try {" ^
     "    [Environment]::SetEnvironmentVariable('Path', ($paths -join ';'), $scope);" ^
     "    foreach ($p in $removed) { Write-Host ('PATH Removed [' + $scope + ']: ' + $p) };" ^
+    "    Write-Host 'Please restart your terminal to update PATH.';" ^
     "  } catch {" ^
     "    Write-Host 'Error: Run as Administrator for --global';" ^
     "    exit 1;" ^
@@ -97,6 +98,7 @@ if /i "%ACTION%"=="add" (
       "  try {" ^
       "    [Environment]::SetEnvironmentVariable('Path', ($paths -join ';'), $scope);" ^
       "    foreach ($p in $added) { Write-Host ('PATH Added [' + $scope + ']: ' + $p) };" ^
+      "    Write-Host 'Please restart your terminal to update PATH.';" ^
       "  } catch {" ^
       "    Write-Host 'Error: Run as Administrator for --global';" ^
       "    exit 1;" ^
