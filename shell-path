@@ -1,0 +1,178 @@
+#!/usr/bin/env bash
+
+ACTION="$1"
+
+if [ "$ACTION" != "add" ] && [ "$ACTION" != "rm" ]; then
+    echo "Error: First argument must be 'add' or 'rm'." >&2
+    echo "Usage: $(basename "$0") <add|rm> [--global] \"path1:path2\" ..." >&2
+    exit 1
+fi
+shift
+
+if [ $# -eq 0 ]; then
+    echo "Error: No path provided." >&2
+    echo "Usage: $(basename "$0") $ACTION [--global] \"path1:path2\" ..." >&2
+    exit 1
+fi
+
+GLOBAL=false
+RAW_ARGS=""
+
+for arg in "$@"; do
+    if [ "$arg" = "--global" ]; then
+        GLOBAL=true
+    else
+        RAW_ARGS="${RAW_ARGS:+$RAW_ARGS:}$arg"
+    fi
+done
+
+if [ -z "$RAW_ARGS" ]; then
+    echo "Error: No path provided." >&2
+    exit 1
+fi
+
+if [ "$GLOBAL" = true ] && [ "$EUID" -ne 0 ]; then
+    echo "Error: Run with sudo for --global" >&2
+    exit 1
+fi
+
+remove_line_safe() {
+    local file="$1"
+    local exact_line="$2"
+    [ ! -f "$file" ] && return 1
+
+    if grep -Fxq "$exact_line" "$file"; then
+        local tmp
+        tmp="$(mktemp)"
+        grep -Fxv "$exact_line" "$file" > "$tmp" || true
+        cat "$tmp" > "$file"
+        rm -f "$tmp"
+        return 0
+    fi
+    return 1
+}
+
+NEED_RESTART=false
+IFS=':;' read -ra TARGETS <<< "$RAW_ARGS"
+
+for t in "${TARGETS[@]}"; do
+    clean="$(echo "$t" | sed -e 's/^[[:space:]"]*//' -e 's/[[:space:]"]*$//')"
+    [ -z "$clean" ] && continue
+
+    if [ "$ACTION" = "add" ] && [ ! -e "$clean" ]; then
+        echo "Path not found: $clean" >&2
+        continue
+    fi
+
+    if [ -d "$clean" ]; then
+        target_path="$(cd "$clean" && pwd)"
+    elif [ -e "$clean" ]; then
+        target_path="$(cd "$(dirname "$clean")" && pwd)"
+    else
+        target_path="${clean%/}"
+    fi
+
+    line="export PATH=\"$target_path:\$PATH\" # fast-path"
+
+    if [ "$ACTION" = "rm" ]; then
+        if [ "$GLOBAL" = true ]; then
+            removed=false
+            profile_file="/etc/profile.d/fast-path.sh"
+
+            if remove_line_safe "$profile_file" "$line"; then
+                echo "PATH Removed [Global - sh/bash/zsh]: $target_path" >&2
+                removed=true
+                NEED_RESTART=true
+                [ ! -s "$profile_file" ] && rm -f "$profile_file"
+            fi
+
+            if command -v fish >/dev/null 2>&1; then
+                if fish -c "contains '$target_path' \$fish_user_paths" 2>/dev/null; then
+                    fish -c "set -e fish_user_paths[(contains -i '$target_path' \$fish_user_paths)]" 2>/dev/null
+                    echo "PATH Removed [Global - fish]: $target_path" >&2
+                    removed=true
+                    NEED_RESTART=true
+                fi
+            fi
+
+            [ "$removed" = false ] && echo "PATH not found in [Global]: $target_path" >&2
+        else
+            removed=false
+
+            for shell_info in "bash:$HOME/.bashrc" "zsh:$HOME/.zshrc"; do
+                sh_name="${shell_info%%:*}"
+                rc_file="${shell_info#*:}"
+                if remove_line_safe "$rc_file" "$line"; then
+                    echo "PATH Removed [$sh_name]: $target_path" >&2
+                    removed=true
+                    NEED_RESTART=true
+                fi
+            done
+
+            if command -v fish >/dev/null 2>&1; then
+                if fish -c "contains '$target_path' \$fish_user_paths" 2>/dev/null; then
+                    fish -c "set -e fish_user_paths[(contains -i '$target_path' \$fish_user_paths)]" 2>/dev/null
+                    echo "PATH Removed [fish]: $target_path" >&2
+                    removed=true
+                    NEED_RESTART=true
+                fi
+            fi
+
+            [ "$removed" = false ] && echo "PATH not found in [User]: $target_path" >&2
+        fi
+
+    elif [ "$ACTION" = "add" ]; then
+        if [ "$GLOBAL" = true ]; then
+            profile_file="/etc/profile.d/fast-path.sh"
+            touch "$profile_file"
+            if ! grep -Fxq "$line" "$profile_file"; then
+                echo "$line" >> "$profile_file"
+                echo "PATH Added [Global - sh/bash/zsh]: $target_path" >&2
+                NEED_RESTART=true
+            else
+                echo "PATH already exists [Global]: $target_path" >&2
+            fi
+
+            if command -v fish >/dev/null 2>&1; then
+                if ! fish -c "contains '$target_path' \$fish_user_paths" 2>/dev/null; then
+                    fish -c "fish_add_path -U -g '$target_path'" 2>/dev/null
+                    echo "PATH Added [Global - fish]: $target_path" >&2
+                    NEED_RESTART=true
+                fi
+            fi
+        else
+            updated=false
+
+            for shell_info in "bash:$HOME/.bashrc" "zsh:$HOME/.zshrc"; do
+                sh_name="${shell_info%%:*}"
+                rc="$HOME/.${sh_name}rc"
+                if command -v "$sh_name" >/dev/null 2>&1; then
+                    [ -f "$rc" ] || touch "$rc"
+                    if ! grep -Fxq "$line" "$rc"; then
+                        echo "$line" >> "$rc"
+                        echo "PATH Added [$sh_name]: $target_path" >&2
+                        updated=true
+                        NEED_RESTART=true
+                    fi
+                fi
+            done
+
+            if command -v fish >/dev/null 2>&1; then
+                if ! fish -c "contains '$target_path' \$fish_user_paths" 2>/dev/null; then
+                    fish -c "fish_add_path '$target_path'" 2>/dev/null
+                    echo "PATH Added [fish]: $target_path" >&2
+                    updated=true
+                    NEED_RESTART=true
+                fi
+            fi
+
+            if [ "$updated" = false ]; then
+                echo "PATH already exists [User]: $target_path" >&2
+            fi
+        fi
+    fi
+done
+
+if [ "$NEED_RESTART" = true ]; then
+    echo "Please restart your terminal to update PATH." >&2
+fi

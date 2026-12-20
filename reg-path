@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+
+args=()
+for arg in "$@"; do
+    if [[ "$arg" == "--global" ]]; then
+        args+=("$arg")
+    else
+        IFS=';' read -ra parts <<< "$arg"
+        win_parts=()
+        for p in "${parts[@]}"; do
+            win_parts+=("$(cygpath -w "$p")")
+        done
+        args+=("$(IFS=';'; echo "${win_parts[*]}")")
+    fi
+done
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cmd.exe //c "$(cygpath -w "$SCRIPT_DIR/reg-path.cmd")" "${args[@]}"
