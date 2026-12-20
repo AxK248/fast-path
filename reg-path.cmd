@@ -4,7 +4,7 @@ setlocal DisableDelayedExpansion
 set "ACTION=%~1"
 if /i not "%ACTION%"=="add" if /i not "%ACTION%"=="rm" (
     echo Error: First argument must be 'add' or 'rm'.
-    echo Usage: reg-path ^<add^|rm^> ^[--global^] ^<path1;path2; ..^]
+	echo Usage: reg-path ^<add^|rm^> [--global] ^<path1;path2; ..
     exit /b 1
 )
 shift
