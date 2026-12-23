@@ -2,9 +2,22 @@
 setlocal DisableDelayedExpansion
 
 set "ACTION=%~1"
+
+if /i "%ACTION%"=="query" (
+    powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+      "$u = [Environment]::GetEnvironmentVariable('Path', 'User');" ^
+      "$m = [Environment]::GetEnvironmentVariable('Path', 'Machine');" ^
+      "Write-Output ('USER_PATH=' + $u);" ^
+	  "Write-Output ('');" ^
+      "Write-Output ('MACHINE_PATH=' + $m)"
+	  echo.
+	echo PATH_CURRENT=%PATH%
+    exit /b 0
+)
+
 if /i not "%ACTION%"=="add" if /i not "%ACTION%"=="rm" (
-    echo Error: First argument must be 'add' or 'rm'.
-	echo Usage: reg-path ^<add^|rm^> [--global] ^<path1;path2; ..]
+    echo Error: First argument must be 'add', 'rm' or 'query'.
+	echo Usage: reg-path ^<query^|add^|rm^> [--global] ^<path1;path2; ..]
     exit /b 1
 )
 shift
