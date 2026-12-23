@@ -10,9 +10,11 @@ if /i "%ACTION%"=="query" (
       "Write-Output ('USER_PATH=' + $u);" ^
 	  "Write-Output ('');" ^
       "Write-Output ('MACHINE_PATH=' + $m)"
-	  echo.
-	echo PATH_CURRENT=%PATH%
-    exit /b 0
+	if /i not "%~2"=="--global" (
+		echo.
+		echo PATH_CURRENT=%PATH%
+	)
+	exit /b 0
 )
 
 if /i not "%ACTION%"=="add" if /i not "%ACTION%"=="rm" (
