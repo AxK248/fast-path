@@ -9,7 +9,7 @@ fi
 
 if [ "$ACTION" != "add" ] && [ "$ACTION" != "rm" ] && [ "$ACTION" != "query" ]; then
     echo "Error: First argument must be 'add' or 'rm'." >&2
-    echo "Usage: $(basename "$0") <add|rm> [--global] \"path1:path2\" ..." >&2
+    echo "Usage: $(basename "$0") <query|add|rm> [--global] \"path1:path2\" ..." >&2
     exit 1
 fi
 shift
