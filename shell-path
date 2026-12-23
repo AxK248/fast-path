@@ -2,14 +2,19 @@
 
 ACTION="$1"
 
-if [ "$ACTION" != "add" ] && [ "$ACTION" != "rm" ]; then
+if [ "$ACTION" == "query" ]; then
+	echo "PATH_CURRENT=$PATH"
+	exit 0
+fi
+
+if [ "$ACTION" != "add" ] && [ "$ACTION" != "rm" ] && [ "$ACTION" != "query" ]; then
     echo "Error: First argument must be 'add' or 'rm'." >&2
     echo "Usage: $(basename "$0") <add|rm> [--global] \"path1:path2\" ..." >&2
     exit 1
 fi
 shift
 
-if [ $# -eq 0 ]; then
+if [ $# -eq 0 ] && [ "$ACTION" != "query" ]; then
     echo "Error: No path provided." >&2
     echo "Usage: $(basename "$0") $ACTION [--global] \"path1:path2\" ..." >&2
     exit 1
